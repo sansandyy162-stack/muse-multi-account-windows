@@ -137,7 +137,6 @@ function openAccount(slotId, opts = {}) {
   if (!slot) return;
   const existing = accountWins.get(slotId);
   if (existing && !existing.isDestroyed()) {
-    if (opts.reload) existing.webContents.reload();
     existing.focus();
     store.markOpened(slotId);
     refreshBadge();
@@ -379,7 +378,6 @@ function registerIpc() {
     return { ok: true };
   });
   ipcMain.on('dashboard-open-account', (event, slotId) => openAccount(slotId));
-  ipcMain.on('dashboard-reload-account', (event, slotId) => openAccount(slotId, { reload: true }));
   ipcMain.handle('dashboard-check-token', (event, slotId) => {
     // Buka/fokuskan jendela akun itu, lalu minta script token memandu
     // ke layar Usage. Hanya jalan karena user menekan "Cek token".

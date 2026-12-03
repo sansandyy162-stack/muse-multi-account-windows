@@ -200,13 +200,6 @@ function render() {
       e.stopPropagation();
       window.museDashboard.openAccount(acc.slotId);
     });
-    const reloadBtn = document.createElement('button');
-    reloadBtn.className = 'btn btn-card';
-    reloadBtn.textContent = 'Muat ulang';
-    reloadBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      window.museDashboard.reloadAccount(acc.slotId);
-    });
     const muteBtn = document.createElement('button');
     muteBtn.className = 'btn btn-card';
     muteBtn.textContent = stats.muted ? '🔕 Dibisukan' : '🔔 Bisukan';
@@ -225,7 +218,6 @@ function render() {
       showToast(`Membuka layar Usage di jendela ${acc.name}…`);
     });
     actions.appendChild(openBtn);
-    actions.appendChild(reloadBtn);
     actions.appendChild(muteBtn);
     actions.appendChild(tokenBtn);
     card.appendChild(actions);

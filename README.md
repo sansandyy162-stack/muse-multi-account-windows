@@ -16,10 +16,10 @@ Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/sansandyy162-stack/muse-multi-account-windows/releases)**
 
-Versi terbaru saat ini **v1.1.0-windows**:
+Versi terbaru saat ini **v1.1.1-windows**:
 
-- **Installer (disarankan):** `Muse Multi-Account-v1.1.0-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v1.1.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v1.1.1-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v1.1.1-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -31,6 +31,12 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v1.1.1
+
+- **Tombol "Muat ulang" dihapus dari dashboard** (atas permintaan user).
+  Aksi cepat tiap kartu akun kini: **Buka, Bisukan, Cek token** — ketiganya
+  mengisi baris aksi secara merata. Tidak ada fitur lain yang berubah.
 
 ## Yang baru di v1.1.0
 
@@ -73,8 +79,8 @@ Syarat: Windows 10 / 11 64-bit.
   ringkasan (jumlah akun, yang online, balasan hari ini, belum dibaca)
   dan satu kartu per akun: titik warna + nama + badge status (Online /
   Perlu login / AKTIF), statistik (balasan hari ini, belum dibaca,
-  terakhir dibuka), bar sisa token, dan aksi cepat (Buka, Muat ulang,
-  Bisukan, Cek token). Kartu diurutkan: akun aktif dulu, lalu yang ada
+  terakhir dibuka), bar sisa token, dan aksi cepat (Buka, Bisukan,
+  Cek token). Kartu diurutkan: akun aktif dulu, lalu yang ada
   belum dibaca, lalu sisanya. Status login bersifat terakhir diketahui —
   tidak ada pengecekan background. Klik-kanan kartu untuk ubah nama,
   ubah warna (5 warna), atau hapus akun.
@@ -195,7 +201,7 @@ bisa tetap login walau akun lain dibuka.
 Build otomatis jalan di GitHub Actions setiap push ke `main`
 (workflow `Build Muse Multi-Account Windows`, runner
 `windows-latest`). Hasilnya installer `.exe` + portable `.zip`
-yang diunggah ke GitHub Release `v1.1.0-windows`.
+yang diunggah ke GitHub Release `v1.1.1-windows`.
 
 Mau build sendiri (di Windows):
 
