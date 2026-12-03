@@ -41,8 +41,28 @@ function formatLastOpened(millis) {
 function render() {
   if (!state) return;
   const s = state.summary;
-  $('summary').textContent =
-    `${s.total} akun • ${s.online} online • ${s.repliesToday} balasan hari ini • ${s.unread} belum dibaca`;
+  // Ringkasan v1.1.0: 4 tile statistik (angka besar + label kecil).
+  const summaryEl = $('summary');
+  summaryEl.innerHTML = '';
+  const tiles = [
+    { value: s.total, label: 'Akun' },
+    { value: s.online, label: 'Online' },
+    { value: s.repliesToday, label: 'Balasan hari ini' },
+    { value: s.unread, label: 'Belum dibaca', alert: s.unread > 0 },
+  ];
+  for (const t of tiles) {
+    const tile = document.createElement('div');
+    tile.className = 'stat-tile' + (t.alert ? ' alert' : '');
+    const num = document.createElement('div');
+    num.className = 'stat-num';
+    num.textContent = t.value;
+    const label = document.createElement('div');
+    label.className = 'stat-label';
+    label.textContent = t.label;
+    tile.appendChild(num);
+    tile.appendChild(label);
+    summaryEl.appendChild(tile);
+  }
   $('footer-text').textContent =
     `Maksimal ${state.maxAccounts} akun · tiap akun punya jendela & cookie sendiri · v${state.version}`;
 
@@ -126,6 +146,51 @@ function render() {
       `Balasan hari ini: ${stats.repliesToday} • Belum dibaca: ${stats.unread} • Terakhir dibuka: ${formatLastOpened(stats.lastOpenedAt)}`;
     card.appendChild(statsEl);
 
+    // Bar sisa token (v1.1.0): persen + progress bar + teks reset.
+    // Belum pernah terbaca -> "belum terbaca", TANPA angka tebakan.
+    const token = stats.token || null;
+    if (token && (token.unlimited || typeof token.remainingPct === 'number')) {
+      const block = document.createElement('div');
+      block.className = 'token-block';
+      const row = document.createElement('div');
+      row.className = 'token-row';
+      const label = document.createElement('span');
+      label.className = 'token-label';
+      label.textContent = token.unlimited
+        ? 'Sisa token'
+        : `Sisa token${token.plan ? ` (${token.plan})` : ''}`;
+      const pct = document.createElement('span');
+      pct.className = 'token-pct';
+      pct.textContent = token.unlimited ? 'Tanpa batas' : `${token.remainingPct}%`;
+      row.appendChild(label);
+      row.appendChild(pct);
+      block.appendChild(row);
+      if (!token.unlimited) {
+        const bar = document.createElement('div');
+        bar.className = 'token-bar';
+        const fill = document.createElement('div');
+        const p = token.remainingPct;
+        fill.className = 'token-fill ' + (p > 50 ? 'token-green' : p >= 20 ? 'token-yellow' : 'token-red');
+        fill.style.width = `${Math.max(0, Math.min(100, p))}%`;
+        bar.appendChild(fill);
+        block.appendChild(bar);
+      }
+      const meta = document.createElement('div');
+      meta.className = 'token-meta';
+      const parts = [];
+      if (token.resetText) parts.push(token.resetText);
+      if (token.additionalText) parts.push(token.additionalText);
+      if (token.checkedAt) parts.push(`Dicek ${formatLastOpened(token.checkedAt)}`);
+      meta.textContent = parts.join(' • ');
+      block.appendChild(meta);
+      card.appendChild(block);
+    } else {
+      const unknown = document.createElement('div');
+      unknown.className = 'token-unknown';
+      unknown.textContent = 'Token: belum terbaca — klik Cek token';
+      card.appendChild(unknown);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'card-actions';
     const openBtn = document.createElement('button');
@@ -150,9 +215,19 @@ function render() {
       await window.museDashboard.setMuted(acc.slotId, !stats.muted);
       await refresh();
     });
+    const tokenBtn = document.createElement('button');
+    tokenBtn.className = 'btn btn-card';
+    tokenBtn.textContent = 'Cek token';
+    tokenBtn.title = 'Buka layar Usage di jendela akun ini';
+    tokenBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await window.museDashboard.checkToken(acc.slotId);
+      showToast(`Membuka layar Usage di jendela ${acc.name}…`);
+    });
     actions.appendChild(openBtn);
     actions.appendChild(reloadBtn);
     actions.appendChild(muteBtn);
+    actions.appendChild(tokenBtn);
     card.appendChild(actions);
 
     card.addEventListener('click', () => window.museDashboard.openAccount(acc.slotId));
@@ -318,5 +393,6 @@ $('check-update-btn').addEventListener('click', async () => {
 });
 
 window.museDashboard.onStateChanged(() => refresh());
+window.museDashboard.onTokenToast((msg) => showToast(msg));
 window.museDashboard.onOpenAddDialog(() => openModal('add'));
 refresh();

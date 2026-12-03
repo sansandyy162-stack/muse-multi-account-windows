@@ -43,6 +43,12 @@ function defaultStats() {
     // masih login; dikoreksi saat sesi dibuka lagi.
     loggedIn: true,
     colorIndex: -1,
+    // Data sisa token (v1.1.0), dibaca best-effort dari layar Usage
+    // muse.ai di dalam sesi akun. null = belum pernah terbaca
+    // (dashboard menampilkan "belum terbaca", BUKAN angka tebakan).
+    // { remainingPct, usedPct, plan, resetText, additionalText,
+    //   unlimited, checkedAt }
+    token: null,
   };
 }
 
@@ -167,6 +173,32 @@ class Store {
       s.colorIndex = index;
       this.saveStats(slotId, s);
     }
+  }
+
+  // ---- Sisa token (v1.1.0) ----
+
+  /** Data token terakhir yang berhasil dibaca, atau null. */
+  getToken(slotId) {
+    const s = this.getStats(slotId);
+    return s.token && typeof s.token === 'object' ? s.token : null;
+  }
+
+  /** Simpan data token (sudah divalidasi di main process). */
+  setToken(slotId, data) {
+    const s = this.getStats(slotId);
+    const num = (v) => (typeof v === 'number' && v >= 0 && v <= 100 ? v : null);
+    const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+    s.token = {
+      remainingPct: num(data.remainingPct),
+      usedPct: num(data.usedPct),
+      plan: str(data.plan, 30),
+      resetText: str(data.resetText, 120),
+      additionalText: str(data.additionalText, 120),
+      unlimited: !!data.unlimited,
+      checkedAt: Date.now(),
+    };
+    this.saveStats(slotId, s);
+    return s.token;
   }
 
   clearSlot(slotId) {

@@ -21,6 +21,7 @@ function loadInjected(name) {
 const ENTER_NEWLINE_JS = loadInjected('enter-newline.js');
 const NOTIFY_JS = loadInjected('notify.js');
 const DOWNLOAD_BRIDGE_JS = loadInjected('download-bridge.js');
+const TOKEN_JS = loadInjected('token.js');
 const PILL_JS = loadInjected('pill.js');
 
 // Info akun jendela ini — diambil sinkron dari main process sebelum
@@ -53,6 +54,18 @@ contextBridge.exposeInMainWorld('MuseDownloadBridge', {
     ipcRenderer.send('download-error', slotId, String(message || '')),
 });
 
+contextBridge.exposeInMainWorld('MuseTokenBridge', {
+  onTokenFound: (json) =>
+    ipcRenderer.send('token-found', slotId, String(json || '')),
+});
+
+// "Cek token" dari dashboard: teruskan ke script token di dunia
+// halaman sebagai CustomEvent (dunia preload & halaman berbagi
+// objek window yang sama untuk event DOM).
+ipcRenderer.on('token-check-requested', () => {
+  window.dispatchEvent(new CustomEvent('muse-token-check-requested'));
+});
+
 function inject(code) {
   try {
     const s = document.createElement('script');
@@ -68,6 +81,7 @@ function injectAll() {
   inject(ENTER_NEWLINE_JS);
   inject(NOTIFY_JS);
   inject(DOWNLOAD_BRIDGE_JS);
+  inject(TOKEN_JS);
   inject(PILL_JS);
 }
 

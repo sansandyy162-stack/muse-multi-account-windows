@@ -1,7 +1,7 @@
 name: Build Muse Multi-Account Windows
 
 # Build Windows (installer .exe + portable .zip) via electron-builder di
-# runner windows-latest, lalu buat/update GitHub Release v1.0.0-windows.
+# runner windows-latest, lalu buat/update GitHub Release v1.1.0-windows.
 # Pola yang sama dengan build-apk.yml di repo Android: build otomatis
 # setiap push ke main + bisa dijalankan manual (workflow_dispatch).
 #
@@ -61,13 +61,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $tag = "v1.0.0-windows"
+          $tag = "v1.1.0-windows"
           $files = Get-ChildItem dist -File | Where-Object { $_.Name -match '\.(exe|zip)$' } | ForEach-Object { $_.FullName }
           if (-not $files) { throw "Tidak ada file .exe/.zip di dist/" }
           $existing = gh release view $tag --repo "$env:GITHUB_REPOSITORY" 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber --repo "$env:GITHUB_REPOSITORY"
           } else {
-            gh release create $tag --title "Muse Multi-Account Windows v1.0.0" --notes "Satu aplikasi Windows untuk banyak akun Muse (muse.ai) sekaligus — tiap akun login terpisah di jendelanya sendiri. Installer .exe (disarankan) atau portable .zip. Aplikasi unsigned: SmartScreen akan muncul saat pertama dipasang, pilih 'Jalankan saja'. Sesi login tersimpan di %APPDATA% dan aman saat update." $files --repo "$env:GITHUB_REPOSITORY"
+            gh release create $tag --title "Muse Multi-Account Windows v1.1.0" --notes "Dashboard baru yang lebih seamless (4 tile statistik + kartu akun lebih rapi) dan fitur sisa token % per akun, dibaca dari layar Usage muse.ai. Installer .exe (disarankan) atau portable .zip. Aplikasi unsigned: SmartScreen akan muncul saat pertama dipasang, pilih 'Jalankan saja'. Sesi login tersimpan di %APPDATA% dan aman saat update." $files --repo "$env:GITHUB_REPOSITORY"
           }
           gh release view $tag --repo "$env:GITHUB_REPOSITORY"

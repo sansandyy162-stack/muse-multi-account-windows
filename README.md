@@ -16,10 +16,10 @@ Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/sansandyy162-stack/muse-multi-account-windows/releases)**
 
-Versi terbaru saat ini **v1.0.0-windows**:
+Versi terbaru saat ini **v1.1.0-windows**:
 
-- **Installer (disarankan):** `Muse Multi-Account-v1.0.0-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v1.0.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v1.1.0-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v1.1.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -31,6 +31,19 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v1.1.0
+
+- **Dashboard lebih seamless.** Ringkasan atas jadi 4 tile statistik
+  (Akun • Online • Balasan hari ini • Belum dibaca) dengan angka besar,
+  kartu akun lebih rapi (jarak, sudut, dan tombol diseragamkan),
+  dan header lebih bersih tanpa paragraf panjang.
+- **Sisa token % per akun.** Tiap kartu akun menampilkan bar token:
+  persen sisa + progress bar (hijau di atas 50%, kuning 20–50%,
+  merah di bawah 20%) + kapan kuota reset + saldo token tambahan.
+  Klik **"Cek token"** di kartu akun untuk membaca angka terbaru
+  dari layar Usage akun itu. Kalau belum pernah terbaca, tampil
+  "Token: belum terbaca" — tidak ada angka tebakan.
 
 ## Fitur
 
@@ -56,14 +69,14 @@ Syarat: Windows 10 / 11 64-bit.
   satu akun selesai menjawab perintahmu, muncul notifikasi dengan
   nama akun itu (misal judulnya "Dhy", isinya cuplikan jawaban).
   Klik notifikasi untuk langsung membuka sesi akun itu.
-- **Dashboard akun.** Menu utama menampilkan ringkasan
-  (jumlah akun, yang online, balasan hari ini, belum dibaca) dan
-  satu kartu per akun: titik warna + nama + badge status (Online /
+- **Dashboard akun (v1.1.0).** Menu utama menampilkan 4 tile
+  ringkasan (jumlah akun, yang online, balasan hari ini, belum dibaca)
+  dan satu kartu per akun: titik warna + nama + badge status (Online /
   Perlu login / AKTIF), statistik (balasan hari ini, belum dibaca,
-  terakhir dibuka), dan aksi cepat (Buka, Muat ulang, Bisukan).
-  Kartu diurutkan: akun aktif dulu, lalu yang ada belum dibaca,
-  lalu sisanya. Status login bersifat terakhir diketahui — tidak
-  ada pengecekan background. Klik-kanan kartu untuk ubah nama,
+  terakhir dibuka), bar sisa token, dan aksi cepat (Buka, Muat ulang,
+  Bisukan, Cek token). Kartu diurutkan: akun aktif dulu, lalu yang ada
+  belum dibaca, lalu sisanya. Status login bersifat terakhir diketahui —
+  tidak ada pengecekan background. Klik-kanan kartu untuk ubah nama,
   ubah warna (5 warna), atau hapus akun.
 - **Badge belum dibaca.** Angka total balasan belum dibaca (akun
   yang tidak dibisukan) tampil sebagai overlay di ikon taskbar.
@@ -104,6 +117,23 @@ Di menu utama, klik-kanan kartu akunnya, lalu "Ubah nama".
 
 Di menu utama, klik tombol **×** di kartu akun, lalu konfirmasi.
 Akun dan sesi loginnya ikut terhapus. Tidak ada tombol undo.
+
+### Cek sisa token
+
+Klik **"Cek token"** di kartu akun. Jendela akun itu dibuka (atau
+difokuskan), lalu aplikasi mencoba membuka layar Usage akun tersebut
+(Settings → General → Usage) dan membaca meter pemakaiannya:
+persen sisa kuota mingguan, kapan reset, dan saldo token tambahan.
+Begitu terbaca, angka tersimpan dan tampil di kartu akun, plus
+toast "Token Dhy: sisa 26%".
+
+Jujur saja: **pembacaan token itu best-effort.** Muse tidak punya
+API publik untuk angka ini — aplikasi membacanya dari tampilan
+layar Usage di dalam sesi login akun itu. Kalau Muse mengubah
+tampilan Usage, angka bisa tidak terbaca (kartu menampilkan
+"Token: belum terbaca") sampai aplikasi disesuaikan lagi. Angka
+yang tampil selalu yang terakhir berhasil dibaca, lengkap dengan
+jam terakhir dicek. Kalau akun belum login, token tidak bisa dibaca.
 
 ### Notifikasi "Muse selesai menjawab"
 
@@ -155,13 +185,17 @@ bisa tetap login walau akun lain dibuka.
 - **Notifikasi juga best-effort.** Deteksinya mengawasi pertumbuhan
   teks halaman muse.ai; kalau tampilan halaman berubah, notif bisa
   tidak muncul.
+- **Sisa token juga best-effort.** Angkanya dibaca dari layar Usage
+  (Settings → General → Usage) di dalam sesi login tiap akun; tidak
+  ada API resmi. Kalau Muse mengubah tampilan Usage, pembacaan bisa
+  gagal dan kartu menampilkan "Token: belum terbaca".
 
 ## Buat yang mau ngoprek
 
 Build otomatis jalan di GitHub Actions setiap push ke `main`
 (workflow `Build Muse Multi-Account Windows`, runner
 `windows-latest`). Hasilnya installer `.exe` + portable `.zip`
-yang diunggah ke GitHub Release `v1.0.0-windows`.
+yang diunggah ke GitHub Release `v1.1.0-windows`.
 
 Mau build sendiri (di Windows):
 
@@ -181,6 +215,7 @@ Struktur proyek:
 | `src/preload-dashboard.js` | Bridge dashboard |
 | `src/injected/enter-newline.js` | ENTER_NEWLINE_JS dari MuseActivity.kt (verbatim) |
 | `src/injected/notify.js` | NOTIFY_JS dari MuseActivity.kt (verbatim) |
+| `src/injected/token.js` | Pembaca sisa token dari layar Usage muse.ai (v1.1.0, best-effort) |
 | `src/injected/download-bridge.js` | DOWNLOAD_BRIDGE_JS dari MuseActivity.kt (verbatim) |
 | `src/injected/pill.js` | Tombol pill nama akun (drag + menu pindah akun) |
 | `renderer/` | Dashboard: index.html + styles.css + renderer.js |

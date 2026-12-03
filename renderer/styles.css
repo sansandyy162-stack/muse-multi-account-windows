@@ -7,24 +7,38 @@ body {
   font-family: system-ui, "Segoe UI", Arial, sans-serif;
   font-size: 15px;
 }
-.page { max-width: 860px; margin: 0 auto; padding: 40px 24px 32px; }
+.page { max-width: 860px; margin: 0 auto; padding: 32px 24px; }
 .hidden { display: none !important; }
 
-.header { display: flex; align-items: center; }
+.header { display: flex; align-items: center; margin-bottom: 20px; }
 .logo {
-  width: 64px; height: 64px; border-radius: 16px;
+  width: 56px; height: 56px; border-radius: 16px;
   background: linear-gradient(135deg, #6C8CFF, #9B7BFF);
-  color: #fff; font-size: 30px; font-weight: 800;
+  color: #fff; font-size: 28px; font-weight: 800;
   display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(108, 140, 255, 0.35);
 }
-.titles { margin-left: 16px; }
-.titles h1 { margin: 0; font-size: 26px; }
-.titles p { margin: 0; font-size: 15px; color: #9AA0AE; }
-.desc { color: #9AA0AE; font-size: 14px; margin: 20px 0 24px; }
+.titles { margin-left: 14px; }
+.titles h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+.titles p { margin: 2px 0 0; font-size: 13px; color: #9AA0AE; }
 
-.summary {
-  background: #1B1E24; border: 1px solid #2A2E37; border-radius: 12px;
-  padding: 12px 16px; font-weight: 700; font-size: 14px; margin-bottom: 20px;
+/* Ringkasan v1.1.0: 4 tile statistik berjajar, angka besar + label kecil. */
+.summary-tiles {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  margin-bottom: 20px;
+}
+.stat-tile {
+  background: #1B1E24; border: 1px solid #2A2E37; border-radius: 14px;
+  padding: 14px 10px 12px; text-align: center;
+}
+.stat-num { font-size: 26px; font-weight: 800; line-height: 1.1; }
+.stat-label {
+  font-size: 11px; color: #9AA0AE; margin-top: 5px;
+  letter-spacing: 0.05em; text-transform: uppercase;
+}
+.stat-tile.alert .stat-num { color: #FF453A; }
+@media (max-width: 640px) {
+  .summary-tiles { grid-template-columns: repeat(2, 1fr); }
 }
 .banner {
   display: flex; align-items: center; gap: 12px;
@@ -40,10 +54,11 @@ body {
 .empty { color: #9AA0AE; font-size: 14px; margin: 0 0 12px; }
 
 .card {
-  background: #1B1E24; border: 1px solid #2A2E37; border-radius: 12px;
-  padding: 14px 16px; margin-bottom: 12px; cursor: pointer;
+  background: #1B1E24; border: 1px solid #2A2E37; border-radius: 16px;
+  padding: 16px 18px; margin-bottom: 12px; cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.card:hover { border-color: #6C8CFF; }
+.card:hover { border-color: #6C8CFF; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
 .card-top { display: flex; align-items: center; }
 .avatar {
   width: 48px; height: 48px; border-radius: 50%; flex: none;
@@ -67,7 +82,21 @@ body {
 }
 .card-delete:hover { color: #FF453A; }
 .card-stats { color: #9AA0AE; font-size: 13px; padding: 10px 0 12px; }
-.card-actions { display: flex; gap: 6px; }
+
+/* Bar sisa token (v1.1.0): label + % di kanan, progress bar, meta kecil. */
+.token-block { border-top: 1px solid #2A2E37; padding: 12px 0 2px; }
+.token-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.token-row .token-label { color: #9AA0AE; }
+.token-row .token-pct { font-weight: 800; font-size: 14px; }
+.token-bar { height: 8px; background: #2A2E37; border-radius: 999px; overflow: hidden; margin: 8px 0 6px; }
+.token-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+.token-green { background: #34C759; }
+.token-yellow { background: #E8A33D; }
+.token-red { background: #FF453A; }
+.token-meta { color: #9AA0AE; font-size: 12px; line-height: 1.5; }
+.token-unknown { color: #9AA0AE; font-size: 13px; padding: 12px 0 2px; border-top: 1px solid #2A2E37; }
+
+.card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .btn {
   border: 0; border-radius: 10px; cursor: pointer;
   font-family: inherit; font-size: 14px; padding: 12px 16px; color: #fff;
@@ -78,7 +107,7 @@ body {
 .btn-small { padding: 8px 16px; font-size: 13px; }
 .btn-block { display: block; width: 100%; margin-top: 8px; font-size: 16px; padding: 16px; }
 .btn-block.btn-card { font-size: 14px; padding: 12px; }
-.card-actions .btn { flex: 1; padding: 8px 0; font-size: 13px; }
+.card-actions .btn { flex: 1 1 110px; padding: 8px 0; font-size: 13px; white-space: nowrap; }
 .footer { text-align: center; color: #9AA0AE; font-size: 12px; margin: 20px 0 0; }
 
 .overlay {

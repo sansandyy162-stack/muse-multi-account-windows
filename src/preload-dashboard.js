@@ -15,8 +15,10 @@ contextBridge.exposeInMainWorld('museDashboard', {
   setMuted: (slotId, muted) => ipcRenderer.invoke('dashboard-set-muted', slotId, muted),
   openAccount: (slotId) => ipcRenderer.send('dashboard-open-account', slotId),
   reloadAccount: (slotId) => ipcRenderer.send('dashboard-reload-account', slotId),
+  checkToken: (slotId) => ipcRenderer.invoke('dashboard-check-token', slotId),
   checkUpdate: () => ipcRenderer.invoke('dashboard-check-update'),
   openExternal: (url) => ipcRenderer.send('dashboard-open-external', url),
   onStateChanged: (cb) => ipcRenderer.on('dashboard-state-changed', () => cb()),
+  onTokenToast: (cb) => ipcRenderer.on('token-toast', (e, msg) => cb(msg)),
   onOpenAddDialog: (cb) => ipcRenderer.on('dashboard-open-add-dialog', () => cb()),
 });

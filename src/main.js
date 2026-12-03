@@ -29,6 +29,9 @@ let dashboardWin = null;
 const accountWins = new Map();
 /** Info update terakhir (dari cache / cek terakhir). */
 let latestUpdate = null;
+/** Slot yang diminta "Cek token": event dikirim ke jendela akun
+ * begitu halamannya selesai dimuat (lihat openAccount). */
+const pendingTokenCheck = new Set();
 
 function allWindows() {
   const wins = [];
@@ -139,8 +142,13 @@ function openAccount(slotId, opts = {}) {
     store.markOpened(slotId);
     refreshBadge();
     broadcastState();
+    // "Cek token": minta script token di jendela itu memandu ke
+    // layar Usage (Settings -> General -> Usage). Tidak memuat
+    // ulang halaman — sesi/chat user tidak diganggu.
+    if (opts.usage) existing.webContents.send('token-check-requested');
     return existing;
   }
+  if (opts.usage) pendingTokenCheck.add(slotId);
   const name = accountName(slotId);
   const win = new BrowserWindow({
     width: 1280,
@@ -171,6 +179,12 @@ function openAccount(slotId, opts = {}) {
     broadcastState();
   };
   win.webContents.on('did-finish-load', updateLoginStatus);
+  win.webContents.on('did-finish-load', () => {
+    if (pendingTokenCheck.has(slotId)) {
+      pendingTokenCheck.delete(slotId);
+      win.webContents.send('token-check-requested');
+    }
+  });
   win.webContents.on('did-navigate-in-page', updateLoginStatus);
   win.webContents.on('did-navigate', updateLoginStatus);
 
@@ -286,6 +300,35 @@ function registerIpc() {
     notif.show();
   });
 
+  // ---- Sisa token (v1.1.0, best-effort — lihat injected/token.js) ----
+  ipcMain.on('token-found', (event, slotId, payload) => {
+    let data = null;
+    try {
+      data = JSON.parse(String(payload || ''));
+    } catch (_) {
+      return;
+    }
+    if (!data || typeof data !== 'object') return;
+    // Tanpa angka % dan bukan paket unlimited -> bukan bacaan valid.
+    if (data.remainingPct == null && data.usedPct == null && !data.unlimited) return;
+    const saved = store.setToken(slotId, data);
+    refreshBadge();
+    broadcastState();
+    // Toast ke dashboard (bukan notifikasi sistem — angka token
+    // bukan kejadian penting yang perlu mengganggu user).
+    if (dashboardWin && !dashboardWin.isDestroyed()) {
+      const name = accountName(slotId);
+      let msg;
+      if (saved.unlimited) {
+        msg = `Token ${name}: tanpa batas`;
+      } else {
+        msg = `Token ${name}: sisa ${saved.remainingPct}%`;
+        if (saved.resetText) msg += ` • ${saved.resetText}`;
+      }
+      dashboardWin.webContents.send('token-toast', msg);
+    }
+  });
+
   // ---- Download blob:/data: (DownloadBridge Android) ----
   ipcMain.on('download-blob', (event, slotId, base64, filename, mimeType) => {
     try {
@@ -337,6 +380,12 @@ function registerIpc() {
   });
   ipcMain.on('dashboard-open-account', (event, slotId) => openAccount(slotId));
   ipcMain.on('dashboard-reload-account', (event, slotId) => openAccount(slotId, { reload: true }));
+  ipcMain.handle('dashboard-check-token', (event, slotId) => {
+    // Buka/fokuskan jendela akun itu, lalu minta script token memandu
+    // ke layar Usage. Hanya jalan karena user menekan "Cek token".
+    openAccount(slotId, { usage: true });
+    return { ok: true };
+  });
   ipcMain.handle('dashboard-check-update', async () => {
     const result = await checkNow(store, app.getVersion(), true);
     latestUpdate = result.info || latestUpdate;
