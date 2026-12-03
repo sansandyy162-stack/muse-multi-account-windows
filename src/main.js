@@ -1,0 +1,382 @@
+'use strict';
+/**
+ * Muse Multi-Account — Windows (Electron).
+ *
+ * Port Android v0.22 (Kotlin) ke Windows. Satu akun = satu BrowserWindow
+ * dengan session partition sendiri (persist:acc-01 s.d. persist:acc-10),
+ * padanan Android "1 proses + 1 WebView data directory per akun": cookie,
+ * cache, dan localStorage tiap akun tidak saling sentuh.
+ *
+ * Sesi login aman saat update: semua data (akun, statistik, partition
+ * tiap akun) tinggal di userData Windows (%APPDATA%\Muse Multi-Account)
+ * yang TIDAK disentuh installer saat update menimpa file program.
+ */
+const { app, BrowserWindow, Notification, ipcMain, shell, session } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { Store, SLOTS, AVATAR_COLORS } = require('./store');
+const { checkNow, isNewer } = require('./updater');
+const { syncBadge } = require('./badge');
+
+app.setAppUserModelId('com.masdien.musemulti.windows');
+
+const MUSE_URL = 'https://muse.ai';
+const MAX_ACCOUNTS = SLOTS.length;
+
+let store = null;
+let dashboardWin = null;
+/** slotId -> BrowserWindow */
+const accountWins = new Map();
+/** Info update terakhir (dari cache / cek terakhir). */
+let latestUpdate = null;
+
+function allWindows() {
+  const wins = [];
+  if (dashboardWin && !dashboardWin.isDestroyed()) wins.push(dashboardWin);
+  for (const w of accountWins.values()) if (!w.isDestroyed()) wins.push(w);
+  return wins;
+}
+
+function accountName(slotId) {
+  const a = store.loadAccounts().find((x) => x.slotId === slotId);
+  return a ? a.name : 'Akun';
+}
+
+function refreshBadge() {
+  syncBadge(allWindows(), store.totalUnreadUnmuted());
+}
+
+function broadcastState() {
+  if (dashboardWin && !dashboardWin.isDestroyed()) {
+    dashboardWin.webContents.send('dashboard-state-changed');
+  }
+}
+
+/** Status login terakhir diketahui — heuristik URL saja, seperti Android. */
+function urlLooksLikeLogin(url) {
+  const lower = String(url || '').toLowerCase();
+  return (
+    lower.includes('login') ||
+    lower.includes('signin') ||
+    lower.includes('sign-in') ||
+    lower.includes('/auth')
+  );
+}
+
+function getState() {
+  const accounts = store.loadAccounts().map((a) => ({
+    slotId: a.slotId,
+    name: a.name,
+    stats: store.getStats(a.slotId),
+    color: AVATAR_COLORS[
+      store.getStats(a.slotId).colorIndex >= 0
+        ? store.getStats(a.slotId).colorIndex
+        : SLOTS.findIndex((s) => s.id === a.slotId) % AVATAR_COLORS.length
+    ],
+    open: accountWins.has(a.slotId),
+  }));
+  const stats = accounts.map((a) => a.stats);
+  const updateCache = store.getUpdateCache();
+  return {
+    version: app.getVersion(),
+    accounts,
+    summary: {
+      total: accounts.length,
+      online: stats.filter((s) => s.loggedIn).length,
+      repliesToday: stats.reduce((n, s) => n + s.repliesToday, 0),
+      unread: stats.reduce((n, s) => n + s.unread, 0),
+    },
+    update:
+      updateCache && updateCache.tag
+        ? {
+            tag: updateCache.tag,
+            downloadUrl: updateCache.downloadUrl,
+            isNewer: isNewer(updateCache.tag, app.getVersion()),
+          }
+        : null,
+    maxAccounts: MAX_ACCOUNTS,
+  };
+}
+
+function createDashboardWindow() {
+  if (dashboardWin && !dashboardWin.isDestroyed()) {
+    dashboardWin.focus();
+    return dashboardWin;
+  }
+  dashboardWin = new BrowserWindow({
+    width: 1020,
+    height: 780,
+    minWidth: 860,
+    minHeight: 620,
+    title: 'Muse Multi-Account',
+    backgroundColor: '#0F1014',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-dashboard.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+  dashboardWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  dashboardWin.on('focus', () => {
+    refreshBadge();
+    broadcastState();
+  });
+  dashboardWin.on('closed', () => {
+    dashboardWin = null;
+  });
+  return dashboardWin;
+}
+
+function openAccount(slotId, opts = {}) {
+  const slot = SLOTS.find((s) => s.id === slotId);
+  if (!slot) return;
+  const existing = accountWins.get(slotId);
+  if (existing && !existing.isDestroyed()) {
+    if (opts.reload) existing.webContents.reload();
+    existing.focus();
+    store.markOpened(slotId);
+    refreshBadge();
+    broadcastState();
+    return existing;
+  }
+  const name = accountName(slotId);
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 900,
+    minHeight: 600,
+    title: `${name} — Muse Multi-Account`,
+    backgroundColor: '#0F1014',
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: `persist:${slotId}`,
+      preload: path.join(__dirname, 'preload-account.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+  win.__slotId = slotId;
+  accountWins.set(slotId, win);
+  store.markOpened(slotId);
+  refreshBadge();
+  broadcastState();
+
+  const updateLoginStatus = () => {
+    try {
+      store.setLoggedIn(slotId, !urlLooksLikeLogin(win.webContents.getURL()));
+    } catch (_) {}
+    broadcastState();
+  };
+  win.webContents.on('did-finish-load', updateLoginStatus);
+  win.webContents.on('did-navigate-in-page', updateLoginStatus);
+  win.webContents.on('did-navigate', updateLoginStatus);
+
+  // Download http/https biasa: simpan langsung ke folder Downloads
+  // Windows (tanpa dialog), lalu toast saat selesai — seperti Android.
+  win.webContents.session.on('will-download', (event, item) => {
+    const savePath = uniqueDownloadPath(item.getFilename());
+    item.setSavePath(savePath);
+    item.once('done', (e, state) => {
+      if (state === 'completed') {
+        new Notification({
+          title: 'Download selesai',
+          body: path.basename(savePath),
+        }).show();
+      }
+    });
+  });
+
+  win.on('focus', () => {
+    // Akun dibuka = tandai sudah dibaca + catat waktu dibuka (Android: onResume).
+    store.markOpened(slotId);
+    refreshBadge();
+    broadcastState();
+  });
+  win.on('closed', () => {
+    accountWins.delete(slotId);
+    refreshBadge();
+    broadcastState();
+  });
+  win.loadURL(MUSE_URL);
+  return win;
+}
+
+function uniqueDownloadPath(filename) {
+  const dir = app.getPath('downloads');
+  const clean = String(filename || 'download').replace(/[\\/:*?"<>|]/g, '_') || 'download';
+  const ext = path.extname(clean);
+  const base = path.basename(clean, ext) || 'download';
+  let candidate = path.join(dir, clean);
+  let n = 1;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${base} (${n})${ext}`);
+    n += 1;
+  }
+  return candidate;
+}
+
+async function deleteAccount(slotId) {
+  const win = accountWins.get(slotId);
+  if (win && !win.isDestroyed()) {
+    accountWins.delete(slotId);
+    win.destroy();
+  }
+  // Hapus data sesi akun itu (cookie, cache, localStorage) dari partition-nya.
+  try {
+    const ses = session.fromPartition(`persist:${slotId}`);
+    await ses.clearStorageData();
+    await ses.clearCache();
+  } catch (_) {
+    // Best effort — daftar akun sudah terhapus.
+  }
+  store.removeAccount(slotId);
+  store.clearSlot(slotId);
+  refreshBadge();
+  broadcastState();
+}
+
+function registerIpc() {
+  // Info akun untuk preload jendela akun (sinkron, sebelum halaman jalan).
+  ipcMain.on('account-info', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const slotId = (win && win.__slotId) || '';
+    event.returnValue = { slotId, name: accountName(slotId) };
+  });
+
+  ipcMain.handle('get-accounts', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return {
+      accounts: store.loadAccounts(),
+      currentSlotId: (win && win.__slotId) || null,
+    };
+  });
+
+  ipcMain.on('switch-account', (event, slotId) => openAccount(slotId));
+  ipcMain.on('open-dashboard', () => createDashboardWindow());
+  ipcMain.on('request-add-account', () => {
+    const win = createDashboardWindow();
+    win.webContents.send('dashboard-open-add-dialog');
+  });
+  ipcMain.handle('get-pill-position', (event, slotId) => store.getPillPosition(slotId));
+  ipcMain.on('set-pill-position', (event, slotId, fx, fy) => {
+    store.setPillPosition(slotId, fx, fy);
+  });
+
+  // ---- Notifikasi "Muse selesai menjawab" (NotifyBridge Android) ----
+  ipcMain.on('reply-started', () => {
+    // Sinyal deteksi saja; tidak ada aksi (sama seperti Android v0.19+).
+  });
+  ipcMain.on('reply-finished', (event, slotId, snippet) => {
+    const win = accountWins.get(slotId);
+    const isForeground = !!(win && !win.isDestroyed() && win.isFocused());
+    // Statistik selalu dicatat; "belum dibaca" cuma naik kalau user
+    // tidak sedang melihat sesi ini.
+    store.recordReply(slotId, !isForeground);
+    refreshBadge();
+    broadcastState();
+    if (isForeground) return; // User sudah melihat jawabannya langsung.
+    if (store.getStats(slotId).muted) return; // Dibisukan: statistik jalan, notif tidak.
+    const name = accountName(slotId);
+    const text = String(snippet || '').trim() || 'Muse selesai menjawab';
+    const notif = new Notification({ title: name, body: text });
+    notif.on('click', () => openAccount(slotId));
+    notif.show();
+  });
+
+  // ---- Download blob:/data: (DownloadBridge Android) ----
+  ipcMain.on('download-blob', (event, slotId, base64, filename, mimeType) => {
+    try {
+      const bytes = Buffer.from(String(base64 || ''), 'base64');
+      const savePath = uniqueDownloadPath(filename || 'download');
+      fs.writeFileSync(savePath, bytes);
+      new Notification({
+        title: 'Download selesai',
+        body: path.basename(savePath),
+      }).show();
+    } catch (_) {
+      new Notification({ title: 'Download gagal', body: String(filename || '') }).show();
+    }
+  });
+  ipcMain.on('download-error', (event, slotId, message) => {
+    new Notification({ title: 'Download gagal', body: String(message || '') }).show();
+  });
+
+  // ---- Dashboard ----
+  ipcMain.handle('dashboard-get-state', () => getState());
+  ipcMain.handle('dashboard-add-account', (event, name) => {
+    const slotId = store.addAccount(name);
+    if (!slotId) return { ok: false, error: `Slot penuh — maksimal ${MAX_ACCOUNTS} akun` };
+    refreshBadge();
+    broadcastState();
+    return { ok: true, slotId };
+  });
+  ipcMain.handle('dashboard-rename-account', (event, slotId, name) => {
+    const ok = store.renameAccount(slotId, name);
+    const win = accountWins.get(slotId);
+    if (win && !win.isDestroyed()) win.setTitle(`${accountName(slotId)} — Muse Multi-Account`);
+    broadcastState();
+    return { ok };
+  });
+  ipcMain.handle('dashboard-delete-account', async (event, slotId) => {
+    await deleteAccount(slotId);
+    return { ok: true };
+  });
+  ipcMain.handle('dashboard-set-color', (event, slotId, index) => {
+    store.setColorIndex(slotId, index);
+    broadcastState();
+    return { ok: true };
+  });
+  ipcMain.handle('dashboard-set-muted', (event, slotId, muted) => {
+    store.setMuted(slotId, muted);
+    refreshBadge();
+    broadcastState();
+    return { ok: true };
+  });
+  ipcMain.on('dashboard-open-account', (event, slotId) => openAccount(slotId));
+  ipcMain.on('dashboard-reload-account', (event, slotId) => openAccount(slotId, { reload: true }));
+  ipcMain.handle('dashboard-check-update', async () => {
+    const result = await checkNow(store, app.getVersion(), true);
+    latestUpdate = result.info || latestUpdate;
+    broadcastState();
+    return result;
+  });
+  ipcMain.on('dashboard-open-external', (event, url) => {
+    // Download update TIDAK PERNAH diam-diam: buka URL release di
+    // browser, user yang mengonfirmasi instalasi (sama seperti Android).
+    if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);
+  });
+}
+
+async function checkUpdateAuto() {
+  try {
+    const result = await checkNow(store, app.getVersion(), false);
+    if (result.info) latestUpdate = result.info;
+    if (result.status === 'update') broadcastState();
+  } catch (_) {
+    // Offline / error API: diam saja.
+  }
+}
+
+app.whenReady().then(() => {
+  // Satu instance saja — instance kedua cukup memunculkan dashboard.
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+    return;
+  }
+  app.on('second-instance', () => createDashboardWindow());
+
+  store = new Store(app.getPath('userData'));
+  registerIpc();
+  createDashboardWindow();
+  refreshBadge();
+  // Cek update otomatis (v0.21 Android): maksimal 1x/hari, background.
+  checkUpdateAuto();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
